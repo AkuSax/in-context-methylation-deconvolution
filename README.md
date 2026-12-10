@@ -2,7 +2,13 @@
 
 Reference-based deconvolution of blood DNA methylation works well when the reference panel contains every cell type in the sample, and badly when a type is missing: classical solvers push the missing type's signal onto the types that remain. This repository contains a reference-conditioned network that takes an arbitrary reference panel (per-type mean and SD over marker CpGs) and a bulk beta-value profile, and returns fractions for each reference type plus an explicit `other` fraction for mass the reference cannot explain. It is trained only on simulated mixtures of public sorted-cell arrays and starts from the robust partial correlation (RPC) fit used by EpiDISH.
 
-> **Status: research prototype with mixed results.** On the held-out test the model does **not** match RPC when the reference is complete, and its improvement when a type is missing is smaller than the pre-declared goal. Read [Results](#results) and [Limitations](#limitations) before using it.
+<p align="center">
+  <img src="docs/missing_type.gif" alt="Animated bar chart comparing classical RPC and frozen v6 on the locked 12-type GSE167998 to GSE182379 benchmark: RPC scores 1.81 on complete references and 3.21 when one type is missing; frozen v6 scores 2.03 on complete references and 2.65 when one type is missing (both with and without the neutrophil drop)." width="720">
+</p>
+
+*Locked 12-type benchmark (`GSE167998` reference → `GSE182379` physical mixtures, 50 markers/side/type). Static version: [docs/hero.png](docs/hero.png). Regenerate with `python docs/make_figures.py`.*
+
+> **Status: closed course project (Nov–Dec 2026).** On the held-out test the model does **not** match RPC when the reference is complete, and its improvement when a type is missing is smaller than the pre-declared goal. Classical **EpiDISH RPC** remains the default for complete blood panels. Read [Results](#results) and [Limitations](#limitations) before using it.
 
 ## Installation
 
@@ -101,17 +107,21 @@ Held-out test, run once with the targets fixed in advance: 12-type GSE167998 ref
 |---|---:|---:|---:|---:|---|---|
 | Complete reference | **1.81** | 2.03 | 1.92 | 1.90 | within 1.10 x RPC | No (1.125 x) |
 | One type missing (121 pairs) | 3.21 | **2.65** | 2.77 | 2.88 | 30% below RPC | No (17% below) |
-| `other` MAE when a type is missing | 9.25 | **2.88** | 6.12 | 9.25 | at most 5 | Yes |
+| Missing, excl. neutrophils | 3.20 | **2.65** | 2.77 | 2.87 | sensitivity check | Persists (17% below) |
+| `other` MAE when a type is missing | 9.25 | **2.88** | 6.12 | 9.25 | at most 5 | Caveated (see below) |
 
-Intervals are bootstraps over 12 mixtures from one study. The test panels had about 1,000 markers, above the 150 to 600 used in training; this was noticed after the run.
+Intervals are bootstraps over 12 mixtures from one study. On the `other` MAE goal, any constant in `[4.26, 13.70]` passes `<= 5` on these 121 abundant drops (`>= 5` pts): a constant `5` scores `4.25` and a constant at the training-prior mean (`7.65–9.14`) scores `2.47–2.55`, beating `v6` (`2.88`). The test panels had about 1,000 markers, above the 150 to 600 used in training; this was noticed after the run.
 
 Other findings:
 
 - **v7** (wider marker range and extra training sources) did not improve on a matched v6 control; the difference is within one-seed noise.
 - **Detecting an incomplete reference:** on development data `other` separates complete from incomplete references no better than cheap diagnostics (AUROC 0.78, against 0.79 for RPC's residual and 0.82 for CETYGO), and that comparison is confounded by panel size.
 - **Clean-reference gap:** most of v6's clean-data loss comes from false `other` induced by the 55% missing-type training prior. Lowering the assumed prior to 10% cuts false `other` on whole blood from about 6 to 2 points but worsens error when a type really is missing. This is a trade-off, not a fix.
-- **Real omissions in patient blood (GSE180683, 49 patients):** `other` responds when all CD4 T cells are dropped, but not when a single T-cell subtype is dropped, where it does no better than a constant.
-- **Epigenome-wide association (GSE42861, rheumatoid arthritis):** with a cell type removed from the reference, v6 tracks the full-reference association results worse than RPC when neutrophils or CD4 T cells are dropped, and ties when monocytes are dropped. There is no demonstrated application benefit.
+- **Real omissions in patient blood (`GSE180683`, 49 glioma patients; `deconvMe`, 20 HCV PBMC patients):** `other` responds when all CD4 T cells are dropped in glioma blood (`+4.86` of `10.17` pts), but not when a single T-cell subtype is dropped (where it ties a constant), and `v6` failed on HCV PBMC omissions (`MAE 11.57` vs held-out constant `4.58`).
+- **Epigenome-wide association (`GSE42861`, rheumatoid arthritis):** with a cell type removed from the reference, v6 tracks the full-reference association results worse than RPC when neutrophils or CD4 T cells are dropped, and ties when monocytes are dropped. There is no demonstrated application benefit.
+- **Sorted-vs-bulk CpG offset & donor-hull solvers (BLEND-M):** across 5 paired sorted-plus-whole-blood studies, a reproducible shared sorted-vs-bulk CpG offset (`72%` common; zero-parameter prior improved `63/63` donors out-of-study) explains why flexible donor-hull solvers beat RPC on digital cross-study mixtures (`1.44` vs `2.00`) yet lose on real external arrays (`3.34` vs `1.94`), and Huber robust loss does not fix it.
+- **Training-free static polarity-resolved unanimous DMRs (`anchor_discover/`):** scanning autosomal blocks where all adult blood reference types are unanimously high or low yields static ranking scores (`unam_hi_q99`, `unam_lo_q99`) that separate `28/28` cord nRBC pairs (`GSE82084`, `AUROC 0.819`, static `0.820`, vs CETYGO `0.464`) and `TCGA-COAD` tumor vs adjacent normal (`AUROC 0.928` vs RPC residual `0.741` and CETYGO `0.666`). Both are uncalibrated rankings, not fractions, and feeding them back into closed-loop fraction estimation worsened RMSE (`2.89` to `2.98`).
+- **Methylation NLR in population blood (NHANES `n = 2,519`, `GSE167202` `n = 379`):** methylation-derived NLR disagreed with CBC NLR on the upper quintile in `7.5%` and `10–12%` of adults, driven mainly by lymphocyte denominator bias under unconstrained NNLS rather than granulocyte numerator spillover.
 
 ## Limitations
 
@@ -131,11 +141,17 @@ deconv/
   simulator.py rpc_torch.py model.py train_cpu.py                mixture simulator, network, training
   inference_v6.py                                                outputs under an assumed missing-type rate
   eval_real_dev.py label_free_null.py prior_sweep.py final_test.py   evaluation entry points
-docs/       evaluation protocol and inference notes
+anchor_discover/
+  config.py data.py dmr_blocks.py anchor.py discover.py          static polarity-resolved unanimous DMRs
+  exp8_coad_unam_lo.py exp9_coad_comparator_audit.py             TCGA-COAD polarity & comparator audits
+  exp10_cord_donor_audit.py                                      GSE82084 cord nRBC donor-clustered audit
+docs/
+  evaluation_protocol.md inference.md                            evaluation protocol and inference notes
+  make_figures.py hero.png missing_type.gif                      locked-benchmark figures
 tests/      unit tests on small synthetic inputs
 ```
 
-Scripts are run from `deconv/` and write to `deconv/results/`, which is not tracked.
+Scripts are run from `deconv/` (or repo root as `python -m anchor_discover.exp9_coad_comparator_audit`) and write to `deconv/results/` and `anchor_discover/results/`, which are not tracked.
 
 ## Citation
 

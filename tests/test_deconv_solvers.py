@@ -1,5 +1,6 @@
 """Checks for the classical deconvolution solvers and the marker picker."""
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -47,9 +48,18 @@ def test_cp_inequality_leaves_mass_unassigned_when_a_type_is_missing():
     assert (est >= 0).all()
 
 
+def _require_r_packages(*pkgs: str) -> None:
+    expr = f"quit(status=as.integer(!all(sapply(c({','.join(repr(p) for p in pkgs)}), requireNamespace, quietly=TRUE))))"
+    try:
+        proc = subprocess.run([solvers.RSCRIPT, "--vanilla", "-e", expr], capture_output=True)
+    except OSError:
+        pytest.skip("Rscript or required R packages not available")
+    if proc.returncode != 0:
+        pytest.skip("Rscript or required R packages not available")
+
+
 def test_matches_epidish_cp():
-    if not Path(solvers.RSCRIPT).exists():
-        pytest.skip("Rscript not available")
+    _require_r_packages("EpiDISH")
     ref, bulk, _ = _problem(seed=4, noise=0.03)
     probes = [f"cg{i:08d}" for i in range(ref.shape[0])]
     ref_df = pd.DataFrame(ref, index=probes, columns=[f"T{i}" for i in range(ref.shape[1])])
@@ -60,8 +70,7 @@ def test_matches_epidish_cp():
 
 
 def test_paper_solvers_recover_fractions_and_respect_their_scales():
-    if not Path(solvers.RSCRIPT).exists():
-        pytest.skip("Rscript not available")
+    _require_r_packages("EMeth", "ICeDT", "FARDEEP", "robustbase")
     ref, bulk, w = _problem(seed=6, m=150, k=5, n=6, noise=0.01)
     bulk = np.clip(bulk, 0.001, 0.999)
     probes = [f"cg{i:08d}" for i in range(ref.shape[0])]

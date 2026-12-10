@@ -16,3 +16,4 @@ __pycache__/
 # local data and outputs
 data/
 deconv/results/
+anchor_discover/results/

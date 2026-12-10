@@ -1,5 +1,6 @@
 """Check the variable-size model and the batch RPC feature path."""
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -54,12 +55,21 @@ def test_torch_rpc_recovers_noiseless_fractions_and_uses_r_median():
     assert float(rpc_torch._median(torch.tensor([1.0, 2.0, 3.0, 10.0]))) == 2.5
 
 
+def _require_r_packages(*pkgs: str) -> None:
+    expr = f"quit(status=as.integer(!all(sapply(c({','.join(repr(p) for p in pkgs)}), requireNamespace, quietly=TRUE))))"
+    try:
+        proc = subprocess.run([solvers.RSCRIPT, "--vanilla", "-e", expr], capture_output=True)
+    except OSError:
+        pytest.skip("Rscript or required R packages not available")
+    if proc.returncode != 0:
+        pytest.skip("Rscript or required R packages not available")
+
+
 def test_torch_rpc_matches_epidish():
     pytest.importorskip("torch")
     import rpc_torch
 
-    if not Path(solvers.RSCRIPT).exists():
-        pytest.skip("Rscript not available")
+    _require_r_packages("EpiDISH")
     rng = np.random.default_rng(321)
     ref = rng.random((4, 80, 6))
     bulk = (ref * rng.dirichlet(np.ones(6), size=4)[:, None, :]).sum(axis=2)
@@ -69,8 +79,7 @@ def test_torch_rpc_matches_epidish():
 
 
 def test_batch_rpc_matches_single_reference_calls():
-    if not Path(solvers.RSCRIPT).exists():
-        pytest.skip("Rscript not available")
+    _require_r_packages("EpiDISH")
     rng = np.random.default_rng(123)
     ref = rng.random((2, 80, 4))
     bulk = (ref * rng.dirichlet(np.ones(4), size=2)[:, None, :]).sum(axis=2)

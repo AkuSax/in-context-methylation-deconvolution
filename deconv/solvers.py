@@ -9,6 +9,7 @@ De Ridder et al. 2024 benchmark (EMeth, ICeDT, FARDEEP, LTS; `paper_solvers`).
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,7 +19,7 @@ import pandas as pd
 from scipy.optimize import lsq_linear, minimize
 from scipy.optimize import nnls as _nnls
 
-RSCRIPT = os.environ.get("RSCRIPT", "Rscript")
+RSCRIPT = os.environ.get("RSCRIPT") or shutil.which("Rscript") or "Rscript"
 _R_HELPER = Path(__file__).with_name("epidish_solve.R")
 _RPC_BATCH_HELPER = Path(__file__).with_name("epidish_rpc_batch.R")
 
