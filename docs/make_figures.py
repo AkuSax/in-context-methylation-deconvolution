@@ -1,4 +1,4 @@
-"""Build docs/hero.png and docs/missing_type.gif from the locked 12-type benchmark.
+"""Build docs/hero.png from the locked 12-type benchmark.
 
 Reads summary.json under deconv/results/final_test_gse167998_gse182379/ (or --summary PATH)
 if present; otherwise falls back to the published locked-test numbers from README.md.
@@ -9,12 +9,10 @@ import argparse
 import json
 from pathlib import Path
 
-import imageio.v2 as imageio
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SUMMARY = ROOT / "deconv" / "results" / "final_test_gse167998_gse182379" / "summary.json"
@@ -56,7 +54,7 @@ def load_values(summary_path: Path) -> dict[tuple[str, str], float]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build docs/hero.png and docs/missing_type.gif")
+    parser = argparse.ArgumentParser(description="Build docs/hero.png")
     parser.add_argument("--summary", type=Path, default=DEFAULT_SUMMARY)
     args = parser.parse_args()
 
@@ -64,26 +62,21 @@ def main() -> None:
     ymax = 4.0
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.spines.top": False, "axes.spines.right": False})
 
-    def draw(ax, progress: float) -> None:
-        ax.clear()
-        width = 0.30
-        for j, (label, _, color) in enumerate(METHODS):
-            xs = [i + (j - 0.5) * width for i in range(len(SCENES))]
-            hs = [vals[(label, s[0])] * progress for s in SCENES]
-            ax.bar(xs, hs, width * 0.90, color=color, label=label)
-            if progress >= 1:
-                for x, h in zip(xs, hs):
-                    ax.text(x, h + 0.07, f"{h:.2f}", ha="center", va="bottom", fontsize=10)
-        ax.set_xticks(range(len(SCENES)))
-        ax.set_xticklabels([s[0] for s in SCENES], fontsize=11)
-        ax.set_ylim(0, ymax)
-        ax.set_ylabel("RMSE on retained cell types\n(percentage points, lower is better)")
-        ax.legend(frameon=False, loc="upper left", fontsize=10)
-        ax.set_title("Locked 12-type benchmark (GSE167998 reference \u2192 GSE182379 mixtures)", fontsize=11, loc="left")
-
     fig, ax = plt.subplots(figsize=(8.2, 4.6), dpi=130)
     fig.subplots_adjust(left=0.12, right=0.97, top=0.89, bottom=0.15)
-    draw(ax, 1.0)
+    width = 0.30
+    for j, (label, _, color) in enumerate(METHODS):
+        xs = [i + (j - 0.5) * width for i in range(len(SCENES))]
+        hs = [vals[(label, s[0])] for s in SCENES]
+        ax.bar(xs, hs, width * 0.90, color=color, label=label)
+        for x, h in zip(xs, hs):
+            ax.text(x, h + 0.07, f"{h:.2f}", ha="center", va="bottom", fontsize=10)
+    ax.set_xticks(range(len(SCENES)))
+    ax.set_xticklabels([s[0] for s in SCENES], fontsize=11)
+    ax.set_ylim(0, ymax)
+    ax.set_ylabel("RMSE on retained cell types\n(percentage points, lower is better)")
+    ax.legend(frameon=False, loc="upper left", fontsize=10)
+    ax.set_title("Locked 12-type benchmark (GSE167998 reference \u2192 GSE182379 mixtures)", fontsize=11, loc="left")
     fig.text(
         0.12,
         0.02,
@@ -92,14 +85,6 @@ def main() -> None:
         color="#555",
     )
     fig.savefig(OUT / "hero.png")
-
-    frames = []
-    steps = list(range(0, 11)) + [10] * 10
-    for k in steps:
-        draw(ax, k / 10)
-        fig.canvas.draw()
-        frames.append(np.asarray(fig.canvas.buffer_rgba())[..., :3].copy())
-    imageio.mimsave(OUT / "missing_type.gif", frames, duration=0.07, loop=0)
     print({k: round(v, 3) for k, v in vals.items()})
 
 

@@ -3,10 +3,10 @@
 Reference-based deconvolution of blood DNA methylation works well when the reference panel contains every cell type in the sample, and badly when a type is missing: classical solvers push the missing type's signal onto the types that remain. This repository contains a reference-conditioned network that takes an arbitrary reference panel (per-type mean and SD over marker CpGs) and a bulk beta-value profile, and returns fractions for each reference type plus an explicit `other` fraction for mass the reference cannot explain. It is trained only on simulated mixtures of public sorted-cell arrays and starts from the robust partial correlation (RPC) fit used by EpiDISH.
 
 <p align="center">
-  <img src="docs/missing_type.gif" alt="Animated bar chart comparing classical RPC and frozen v6 on the locked 12-type GSE167998 to GSE182379 benchmark: RPC scores 1.81 on complete references and 3.21 when one type is missing; frozen v6 scores 2.03 on complete references and 2.65 when one type is missing (both with and without the neutrophil drop)." width="720">
+  <img src="docs/hero.png" alt="Bar chart comparing classical RPC and frozen v6 on the locked 12-type GSE167998 to GSE182379 benchmark: RPC scores 1.81 on complete references and 3.21 when one type is missing; frozen v6 scores 2.03 on complete references and 2.65 when one type is missing (both with and without the neutrophil drop)." width="720">
 </p>
 
-*Locked 12-type benchmark (`GSE167998` reference → `GSE182379` physical mixtures, 50 markers/side/type). Static version: [docs/hero.png](docs/hero.png). Regenerate with `python docs/make_figures.py`.*
+*Locked 12-type benchmark (`GSE167998` reference → `GSE182379` physical mixtures, 50 markers/side/type). Regenerate with `python docs/make_figures.py`.*
 
 > **Status: closed course project (Nov–Dec 2026).** On the held-out test the model does **not** match RPC when the reference is complete, and its improvement when a type is missing is smaller than the pre-declared goal. Classical **EpiDISH RPC** remains the default for complete blood panels. Read [Results](#results) and [Limitations](#limitations) before using it.
 
@@ -147,7 +147,7 @@ anchor_discover/
   exp10_cord_donor_audit.py                                      GSE82084 cord nRBC donor-clustered audit
 docs/
   evaluation_protocol.md inference.md                            evaluation protocol and inference notes
-  make_figures.py hero.png missing_type.gif                      locked-benchmark figures
+  make_figures.py hero.png                                       locked-benchmark figure
 tests/      unit tests on small synthetic inputs
 ```
 
